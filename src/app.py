@@ -94,16 +94,42 @@ def signup_for_activity(activity_name: str, email: str):
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
-    
-    # Validate student is not already signed up
-    if email in activity["participants"]:
-        raise HTTPException(status_code=400, detail="Student already signed up")
-    
+
     # Get the specific activity
     activity = activities[activity_name]
 
-    # Add student
-    activity["participants"].append(email)
+    # Normalize email for comparisons
+    normalized_email = email.strip().lower()
+
+    # Validate student is not already signed up (case-insensitive)
+    for p in activity.get("participants", []):
+        if p.strip().lower() == normalized_email:
+            raise HTTPException(status_code=400, detail="Student already signed up")
+
+    # Enforce max participants
+    if len(activity.get("participants", [])) >= activity.get("max_participants", 0):
+        raise HTTPException(status_code=400, detail="Activity is full")
+
+    # Add student (store original casing trimmed)
+    activity.setdefault("participants", []).append(email.strip())
     return {"message": f"Signed up {email} for {activity_name}"}
+
+
+@app.delete("/activities/{activity_name}/signup")
+def unregister_from_activity(activity_name: str, email: str):
+    """Remove a student from an activity"""
+    # Validate activity exists
+    if activity_name not in activities:
+        raise HTTPException(status_code=404, detail="Activity not found")
+
+    activity = activities[activity_name]
+    normalized_email = email.strip().lower()
+
+    for i, p in enumerate(activity.get("participants", [])):
+        if p.strip().lower() == normalized_email:
+            del activity["participants"][i]
+            return {"message": f"Removed {email} from {activity_name}"}
+
+    raise HTTPException(status_code=404, detail="Participant not found")
 
         
